@@ -33,6 +33,7 @@
     <article aria-labelledby="availability-architecture">
       <h2 id="availability-architecture">사례 1 · 정상 기준선과 장애 주입</h2>
       <p>앱 VM과 ProxySQL VM을 같은 OCI 가상 네트워크(VCN)에 배치했습니다. 정상 기준선에서는 앱에서 DB로 직접 연결하는 경로와 ProxySQL을 경유하는 경로를 각각 확인했습니다.</p>
+      <p><strong>설계 배경.</strong> 게임 서버의 DB 연결과 진행 중인 요청이 HeatWave HA 유지보수에서 어떻게 영향을 받는지가 출발점이었습니다. 실제 HA는 기존 Primary 연결을 종료하고 새 Primary로 전환합니다. 아래 구성도는 접속 공백을 Standalone backend의 패킷 차단으로 재현한 시험 환경입니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/maintenance-high-availability-db-system.html">Oracle HA 유지보수</a> · <a href="availability.html#availability-ha-context">게임 요청에 미치는 영향</a></p>
       <p class="architecture-db"><strong>DB 구성</strong> MySQL 8.4.7 Standalone 1대에 <code>MySQL.2</code> Shape를 적용했습니다. CPU 2 ECPU, 메모리 16 GiB, 데이터 스토리지 50 GiB입니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/supported-shapes.html">OCI MySQL Shape 사양</a></p>
       <figure class="architecture-figure">
         <a href="assets/oci-baseline.png">
