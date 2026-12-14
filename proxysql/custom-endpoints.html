@@ -62,13 +62,20 @@
       </div>
       <div>
         <dt>OCI 공유 Read Endpoint</dt>
-        <dd>적격 DB에 새 연결을 분산합니다. Replica 제외 설정은 공유 엔드포인트 전체에 적용되며, 여기서 앱 계정별 목적지를 지정할 수는 없습니다. 조건에 따라 Primary로 연결될 수 있어 쓰기 제한이 필요하면 DB 계정 권한으로 보장합니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/db-system-endpoints.html">Oracle DB System Endpoints</a></dd>
+        <dd><strong>DB System당 하나의 공유 읽기 풀</strong>로 새 연결을 분산합니다. 제외할 Replica IP도 이 공유 풀에 적용됩니다. 같은 DB System에서 앱마다 별도의 Replica 그룹과 공유 주소를 만드는 기능은 HeatWave 기본 엔드포인트 문서에서 확인되지 않았습니다. 활성 Replica가 없으면 Primary에 연결될 수 있으므로 쓰기 제한이 필요하면 DB 계정 권한으로 관리합니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/db-system-endpoints.html">Oracle DB System Endpoints</a></dd>
       </div>
       <div>
         <dt>ProxySQL에서 앱별로 대상 고정</dt>
-        <dd>앱들은 같은 주소와 포트로 연결하고, 각 계정의 기본 hostgroup이 대상을 결정합니다. 호스트그룹마다 Replica 한 대를 등록하고 경로를 변경하는 쿼리 규칙은 적용하지 않았습니다. <a href="https://proxysql.com/documentation/users-configuration">ProxySQL 사용자 설정</a> · <a href="https://proxysql.com/documentation/frequently-asked-questions/">기본 hostgroup과 쿼리 규칙</a></dd>
+        <dd>앱들은 같은 주소와 포트로 접속하고, 각 계정의 <code>default_hostgroup</code>이 기본 목적지를 결정합니다. 한 hostgroup에 여러 Replica를 등록하면, ProxySQL은 선택 가능한 backend에 설정한 가중치를 반영해 부하를 분산합니다. 경로를 바꾸는 쿼리 규칙이 있다면 그 설정도 함께 확인해야 합니다. <a href="https://proxysql.com/documentation/users-configuration">ProxySQL 사용자 설정</a> · <a href="https://www.proxysql.com/documentation/backend-server-configuration/">backend와 가중치 설정</a> · <a href="https://proxysql.com/documentation/frequently-asked-questions/">기본 hostgroup과 쿼리 규칙</a></dd>
       </div>
     </dl>
+    <h4 id="replica-group-balancing">앱별 Replica 풀 구성 예시</h4>
+    <dl class="endpoint-routes">
+      <div><dt>앱 A의 읽기 계정</dt><dd><code>hostgroup 20</code><span>Replica 1, Replica 2</span></dd></div>
+      <div><dt>앱 B의 읽기 계정</dt><dd><code>hostgroup 21</code><span>Replica 3, Replica 4</span></dd></div>
+    </dl>
+    <p>앱 A와 B가 각각 자기 풀 안에서만 기본 대상 Replica를 선택하는 설계 예시입니다. HeatWave의 공유 Read Endpoint는 한 TCP 연결을 같은 backend에 유지합니다. ProxySQL의 그룹 내 분산 비율은 가중치 외에도 연결 재사용과 트랜잭션의 영향을 받습니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/overview-read-replica.html">OCI 연결 분산 방식</a> · <a href="https://proxysql.com/documentation/main-runtime/mysql-tables/">ProxySQL backend 선택과 연결 풀</a></p>
+    <p class="notes"><strong>PoC 검증 범위.</strong> 실제 시험은 hostgroup 20과 21에 Replica 한 대씩 등록해 앱 계정별 고정 라우팅을 검증했습니다. 그룹 내부의 분배 비율과 Replica 한 대가 중단됐을 때의 동작은 후속 시험 항목입니다.</p>
   </section>
   <figure class="endpoint-flow" aria-labelledby="endpoint-flow-title">
     <h4 id="endpoint-flow-title">공통 리스너에서 나뉘는 세 경로</h4>
