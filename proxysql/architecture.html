@@ -49,7 +49,7 @@
       </tbody>
     </table>
   </div>
-  <p><strong>관리형 DB 사양.</strong> MySQL 8.4.7 Standalone DB System 한 대를 MySQL.2 Shape, 스토리지 50 GiB로 구성했습니다.</p>
+  <p><strong>관리형 DB 사양.</strong> MySQL 8.4.7 Standalone 1대에 <code>MySQL.2</code> Shape를 적용했습니다. CPU 2 ECPU, 메모리 16 GiB, 데이터 스토리지 50 GiB입니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/supported-shapes.html">OCI MySQL Shape 사양</a></p>
   <p class="notes">이 Shape는 x86 기반이며 1 OCPU는 2 vCPU에 해당합니다. <a href="https://docs.oracle.com/en-us/iaas/Content/data-science/using/supported-shapes.htm">OCI CPU 단위 안내</a></p>
   <div class="table" tabindex="0" role="region" aria-labelledby="availability-topology-caption">
     <table>
@@ -83,7 +83,7 @@
       </tbody>
     </table>
   </div>
-  <p><strong>관리형 DB 사양.</strong> MySQL 8.4.7 Primary와 Read Replica 두 대에는 각각 MySQL.8 Shape를 사용했습니다.</p>
+  <p><strong>관리형 DB 사양.</strong> MySQL 8.4.7 Primary 1대와 Read Replica 2대에 각각 <code>MySQL.8</code> Shape를 적용했습니다. DB 한 대당 CPU 8 ECPU, 메모리 64 GiB이며, MySQL의 <code>max_connections</code>는 4,000입니다. 이 시험의 스토리지 용량은 기록에서 확인되지 않았습니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/supported-shapes.html">OCI MySQL Shape 사양</a></p>
   <p class="notes">이 Shape는 x86 기반이며 1 OCPU는 2 vCPU에 해당합니다. <a href="https://docs.oracle.com/en-us/iaas/Content/data-science/using/supported-shapes.htm">OCI CPU 단위 안내</a></p>
   <div class="table" tabindex="0" role="region" aria-labelledby="endpoint-topology-caption">
     <table>
