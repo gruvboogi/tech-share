@@ -61,7 +61,7 @@
     </article>
     <article aria-labelledby="custom-endpoints-architecture">
       <h2 id="custom-endpoints-architecture">사례 2 · 애플리케이션별 Replica 라우팅</h2>
-      <p>두 Reader는 같은 ProxySQL 리스너에 서로 다른 읽기 계정으로 접속했습니다. 계정별 hostgroup에는 지정된 OCI DB의 개별 엔드포인트 한 곳을 등록했습니다.</p>
+      <p>Aurora의 그룹별 Custom Endpoint에 해당하는 앱별 목적지 선택을 OCI에서 구현하기 위해 ProxySQL을 배치했습니다. 이 PoC에서 두 Reader는 공통 리스너에 서로 다른 계정으로 접속했고, 각 hostgroup에는 개별 OCI Replica 엔드포인트 한 곳을 등록했습니다. <a href="custom-endpoints.html#oci-replica-endpoints">서비스별 엔드포인트 비교</a></p>
       <dl class="endpoint-routes">
         <div><dt>Writer</dt><dd><code>hostgroup 10</code><span>Primary</span></dd></div>
         <div><dt>애플리케이션 A용 Reader</dt><dd><code>hostgroup 20</code><span>Replica 1</span></dd></div>
