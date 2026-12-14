@@ -6,7 +6,8 @@
   <title>OCI MySQL과 ProxySQL 실험 두 가지</title>
   <link rel="stylesheet" href="../styles.css">
 </head>
-<body>
+<body class="proxy-report">
+<a class="reader-skip" href="#reader-content">본문으로 건너뛰기</a>
 <nav aria-label="문서 탐색">
   <a href="../">Tech Share</a>
   <a href="index.html" aria-current="page">통합 문서</a>
@@ -18,14 +19,24 @@
   <h1>OCI MySQL과 ProxySQL 실험 두 가지</h1>
   <p>DB 통신이 끊겼을 때 앱은 어떻게 복구되고, 읽기와 쓰기를 분리한 뒤 부하가 늘면 어디서 지연될까요? 두 실험을 함께 읽고 운영 전 무엇을 확인해야 하는지 살펴봅니다.</p>
 </header>
-<main>
-<ul class="toc" aria-label="이 문서의 목차">
-  <li><a href="#overview">결과 요약</a></li>
-  <li><a href="#background">배경과 용어</a></li>
-  <li><a href="#availability">사례 1 · 장애 대응</a></li>
-  <li><a href="#custom-endpoints">사례 2 · 라우팅과 부하</a></li>
-  <li><a href="#takeaways">운영 설계 질문</a></li>
-</ul>
+<main id="reader-content" class="reader-layout" tabindex="-1">
+  <aside class="reader-contents" aria-labelledby="reader-contents-title">
+    <h2 id="reader-contents-title">이 문서의 목차</h2>
+    <ul>
+      <li><a href="#overview">결과 요약</a></li>
+      <li><a href="#background">배경과 용어</a></li>
+      <li>
+        <a href="#availability">DB 통신 장애</a>
+        <ul><li><a href="#availability-results">장애 대응 결과</a></li><li><a href="#availability-limits">장애 시험의 한계</a></li></ul>
+      </li>
+      <li>
+        <a href="#custom-endpoints">Replica별 라우팅과 부하</a>
+        <ul><li><a href="#oci-replica-endpoints">OCI의 Replica 엔드포인트</a></li><li><a href="#custom-endpoints-results">라우팅·부하 결과</a></li><li><a href="#custom-endpoints-limits">부하 시험의 한계</a></li></ul>
+      </li>
+      <li><a href="#takeaways">운영 설계 질문</a></li>
+    </ul>
+  </aside>
+  <div class="reader-body">
 <section id="overview" aria-labelledby="overview-title">
   <h2 id="overview-title">두 사례에서 확인한 것</h2>
   <ul>
@@ -44,9 +55,12 @@
 </section>
 <article id="availability" aria-labelledby="availability-title">
   <h2 id="availability-title">DB 통신이 끊겼을 때 ProxySQL은 무엇을 유지하는가</h2>
-  <div class="callout"><p><strong>결과 요약.</strong> 5초간 DB 통신을 차단했을 때 앱 쪽 연결 2,000개가 모두 유지됐습니다. 별도의 10초 차단 시험에서는 INSERT 오류가 발생했고, 그중 일부는 DB에 반영됐습니다.</p></div>
+  <dl class="reader-findings" aria-label="장애 대응 핵심 결과">
+    <div><dt>5초 차단 후 유지된 앱 연결</dt><dd><strong>2,000 / 2,000개</strong><span>이 중 20개 세션이 읽기 쿼리를 실행했습니다.</span></dd></div>
+    <div><dt>앱에서 오류를 받은 뒤 DB에 반영된 INSERT</dt><dd><strong>600건</strong><span>별도의 10초 차단 시험에서 응답과 DB 행을 대조했습니다.</span></dd></div>
+  </dl>
 
-  <h3>테스트 목적</h3>
+  <h3 id="availability-purpose">테스트 목적</h3>
   <p>ProxySQL은 MySQL 클라이언트와 DB 사이에서 연결을 관리합니다. 앱에서 ProxySQL까지의 <strong>frontend 연결</strong>과 ProxySQL에서 MySQL까지의 <strong>backend 연결</strong>은 별도입니다. DB 쪽 통신이 끊겼을 때 앱 연결이 남는지, 쿼리가 언제 다시 성공하는지, 쓰기 결과를 확인할 수 있는지 측정했습니다.</p>
   <figure class="flow">
     <p><strong>비교 경로</strong></p>
@@ -54,7 +68,7 @@
     <figcaption>장애 시험에서는 ProxySQL과 MySQL 사이의 TCP 패킷을 일시적으로 폐기했습니다. 이 방식은 연결이 즉시 거절되는 상황과 달리 상대가 응답하지 않는 상황을 재현합니다.</figcaption>
   </figure>
 
-  <h3>테스트 과정</h3>
+  <h3 id="availability-method">테스트 과정</h3>
   <ol>
     <li><strong>정상 기준선.</strong> MySQL 8.4.7 Standalone과 ProxySQL 3.0.11에서 두 경로를 순차 실행했습니다. 경로별 100 RPS(초당 요청 수), 동시성 50, 측정 300초 조건이며 읽기 90%와 짧은 트랜잭션 10%를 섞었습니다.</li>
     <li><strong>5초 차단과 읽기.</strong> ProxySQL 앱 연결 2,000개를 열린 상태로 두고 그중 20개 관측용 세션에서 읽기 쿼리를 실행했습니다. 패킷 차단 해제 뒤 신규 쿼리와 기존 연결을 확인했습니다.</li>
@@ -99,7 +113,7 @@
     </table>
   </div>
 
-  <h3>테스트 결과</h3>
+  <h3 id="availability-results">테스트 결과</h3>
   <div class="table" tabindex="0" role="region" aria-labelledby="available-results-caption">
     <table>
       <caption id="available-results-caption">연결과 쿼리 복구</caption>
@@ -124,8 +138,8 @@
   </div>
   <p>오류 응답을 받은 600건은 DB에 반영돼 있었습니다. 이런 경우를 <strong>커밋 결과 불확실성</strong>이라고 합니다. 같은 업무를 다시 요청할 수 있다면, 업무 ID로 기존 반영 여부를 조회하거나 중복 반영을 막는 멱등성 설계가 필요합니다. 이 시험에서 관측한 중복 작업 ID 시도는 0건이었습니다.</p>
 
-  <h3>한계와 후속 검증</h3>
-  <ul>
+  <h3 id="availability-limits">한계와 후속 검증</h3>
+  <ul class="reader-limits" aria-labelledby="availability-limits">
     <li>시험 환경은 단일 MySQL DB입니다. 실제 OCI 유지보수, HA Primary 전환 시의 앱 복구, 장애 중 트랜잭션과 prepared statement 동작은 미검증입니다.</li>
     <li>5초 읽기와 10초 쓰기는 차단 길이, 활성 세션 수, 작업 유형이 다릅니다. 읽기와 쓰기의 차이만 분리해 측정하려면 동일 조건으로 다시 비교해야 합니다.</li>
     <li>10,000개 연결과 60초 차단은 설계한 시나리오입니다. 운영 설계에 적용하기 전에 실제 앱의 연결 풀과 타임아웃을 사용해서 별도로 시험해야 합니다.</li>
@@ -135,35 +149,42 @@
 
 <article id="custom-endpoints" aria-labelledby="custom-endpoints-title">
   <h2 id="custom-endpoints-title">애플리케이션마다 지정한 Replica로 보낼 수 있는가</h2>
-  <div class="callout"><p><strong>결과 요약.</strong> 기본 부하에서 세 경로의 대상 DB 일치율은 100%였습니다. 동시 세션 3,000개 시험에서는 모든 요청이 성공했지만 경로별 p95가 약 10~11초까지 늘었습니다.</p></div>
+  <dl class="reader-findings" aria-label="라우팅과 부하 핵심 결과">
+    <div><dt>기본 부하에서 대상 DB 일치율</dt><dd><strong>100%</strong><span>쓰기 1개와 읽기 2개 경로를 각각 확인했습니다.</span></dd></div>
+    <div><dt>3,000세션 동시 부하의 경로별 p95</dt><dd><strong>약 10~11초</strong><span>세 경로에 1,000세션씩 연결했을 때 모든 측정 요청이 성공했습니다.</span></dd></div>
+  </dl>
 
-  <h3>테스트 목적</h3>
-  <p>목표는 애플리케이션 A의 읽기는 Replica 1에, 애플리케이션 B의 읽기는 Replica 2에 고정하고, 각 경로의 연결과 지연을 따로 관측하는 것이었습니다. OCI의 개별 Replica 주소를 ProxySQL의 backend로 등록하고, 애플리케이션이 사용하는 접속 계정으로 목적지를 나누는 방식을 검증했습니다.</p>
-  <h4 id="oci-replica-endpoints">OCI에서 제공하는 Replica 엔드포인트</h4>
-  <p>OCI MySQL HeatWave는 <strong>각 Read Replica에 개별 엔드포인트를 제공합니다.</strong> 앱에서 해당 사설 주소에 접근할 수 있다면 지정 Replica에 직접 연결할 수 있습니다. 시험 당시에도 두 Replica에 서로 다른 IP가 할당됐음을 배포 기록에서 확인했습니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/overview-read-replica.html">Oracle Read Replica 문서</a></p>
-  <div class="table" tabindex="0" role="region" aria-labelledby="replica-routing-options">
-    <table>
-      <caption id="replica-routing-options">접속 방법과 대상 결정 방식</caption>
-      <thead><tr><th scope="col">접속 방법</th><th scope="col">대상 결정 방식</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">OCI 개별 Replica 엔드포인트</th><td>앱의 연결 설정에 지정한 Replica 사설 주소로 직접 연결합니다. 고정 대상을 선택하는 요구를 충족합니다.</td></tr>
-        <tr><th scope="row">OCI 공유 Read Endpoint</th><td>DB System의 적격 backend에 새 연결을 분산합니다. 제외할 Replica IP는 공유 엔드포인트 수준에서 설정하며, 앱의 MySQL 계정별로 목적지를 선택하는 정책은 이 설정에서 확인되지 않습니다.</td></tr>
-        <tr><th scope="row">ProxySQL의 논리 엔드포인트</th><td>같은 접속 주소에서 앱별 계정의 기본 hostgroup으로 보냅니다. 각 hostgroup에 Replica 한 대만 두고, 경로를 바꾸는 별도 쿼리 규칙을 적용하지 않는 구성이 시험의 전제입니다.</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="notes">공유 Read Endpoint는 조건에 따라 Primary로 연결될 수 있으므로 쓰기 금지가 필요하다면 계정 권한으로 보장해야 합니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/db-system-endpoints.html">Oracle DB System Endpoints</a></p>
-  <figure class="flow">
-    <p><strong>앱별 계정 → ProxySQL 공통 리스너 → 기본 hostgroup → 지정 DB</strong></p>
-    <ul>
-      <li>쓰기 경로 → hostgroup 10 → Primary</li>
-      <li>애플리케이션 A용 읽기 경로 → hostgroup 20 → Replica 1의 개별 엔드포인트</li>
-      <li>애플리케이션 B용 읽기 경로 → hostgroup 21 → Replica 2의 개별 엔드포인트</li>
-    </ul>
-    <figcaption>PoC에서 애플리케이션 A와 B는 같은 부하 생성 VM에서 서로 다른 계정을 사용하는 Reader 프로세스로 재현했습니다. ProxySQL의 <code>mysql_users.default_hostgroup</code>이 기본 목적지를 선택합니다. <a href="https://proxysql.com/documentation/users-configuration">ProxySQL 사용자 설정</a> · <a href="https://proxysql.com/documentation/frequently-asked-questions/">기본 hostgroup과 쿼리 규칙</a></figcaption>
+  <h3 id="custom-endpoints-purpose">테스트 목적</h3>
+  <p>애플리케이션 A의 읽기를 Replica 1에, B의 읽기를 Replica 2에 고정하고 각 경로의 연결 수와 지연을 따로 관측하는 것이 목표였습니다. 두 Replica의 개별 주소를 ProxySQL에 등록하고 앱별 접속 계정으로 읽기 경로를 나눴습니다.</p>
+  <section class="endpoint-options" aria-labelledby="oci-replica-endpoints">
+    <h4 id="oci-replica-endpoints">OCI 기본 기능과 ProxySQL 구성 비교</h4>
+    <p><strong>OCI MySQL HeatWave는 Read Replica마다 개별 엔드포인트를 제공합니다.</strong> 이번 시험에서도 두 Replica에 고유 사설 IP가 할당됐습니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/overview-read-replica.html">Oracle Read Replica 문서</a></p>
+    <dl id="replica-routing-options" class="endpoint-choices">
+      <div>
+        <dt>특정 Replica에 직접 연결</dt>
+        <dd>앱의 접속 설정에 해당 Replica의 사설 주소를 지정합니다. 앱마다 다른 이름이 필요하면 <a href="https://docs.oracle.com/en-us/iaas/Content/DNS/Tasks/privatedns.htm">OCI Private DNS</a>에서 각 이름을 해당 주소에 매핑할 수 있습니다.</dd>
+      </div>
+      <div>
+        <dt>OCI 공유 Read Endpoint</dt>
+        <dd>적격 DB에 새 연결을 분산합니다. Replica 제외 설정은 공유 엔드포인트 전체에 적용되며, 여기서 앱 계정별 목적지를 지정할 수는 없습니다. 조건에 따라 Primary로 연결될 수 있어 쓰기 제한이 필요하면 DB 계정 권한으로 보장합니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/db-system-endpoints.html">Oracle DB System Endpoints</a></dd>
+      </div>
+      <div>
+        <dt>ProxySQL에서 앱별로 대상 고정</dt>
+        <dd>앱들은 같은 주소와 포트로 연결하고, 각 계정의 기본 hostgroup이 대상을 결정합니다. 호스트그룹마다 Replica 한 대를 등록하고 경로를 변경하는 쿼리 규칙은 적용하지 않았습니다. <a href="https://proxysql.com/documentation/users-configuration">ProxySQL 사용자 설정</a> · <a href="https://proxysql.com/documentation/frequently-asked-questions/">기본 hostgroup과 쿼리 규칙</a></dd>
+      </div>
+    </dl>
+  </section>
+  <figure class="endpoint-flow" aria-labelledby="endpoint-flow-title">
+    <h4 id="endpoint-flow-title">공통 리스너에서 나뉘는 세 경로</h4>
+    <figcaption>같은 VM에서 Writer와 Reader 두 개를 실행해 서로 다른 앱을 재현했습니다. ProxySQL은 접속 계정의 <code>mysql_users.default_hostgroup</code>을 읽고, 각 경로를 지정된 OCI 엔드포인트 한 곳으로 보냈습니다.</figcaption>
+    <dl class="endpoint-routes">
+      <div><dt>Writer</dt><dd><code>hostgroup 10</code><span>Primary</span></dd></div>
+      <div><dt>애플리케이션 A용 Reader</dt><dd><code>hostgroup 20</code><span>Replica 1</span></dd></div>
+      <div><dt>애플리케이션 B용 Reader</dt><dd><code>hostgroup 21</code><span>Replica 2</span></dd></div>
+    </dl>
   </figure>
 
-  <h3>테스트 과정</h3>
+  <h3 id="custom-endpoints-method">테스트 과정</h3>
   <ol>
     <li><strong>라우팅 확인.</strong> Primary와 Replica 두 대의 개별 주소를 각각 한 개의 hostgroup에 매핑했습니다. 공통 리스너에 쓰기·읽기 계정으로 접속한 뒤 서버 식별값과 읽기 전용 상태를 대조해 각 계정의 목적지를 확인했습니다.</li>
     <li><strong>기본 동시 부하.</strong> 준비 구간 10초 후 60초 동안 Writer 20 RPS, Reader 1·2 각각 50 RPS로 실행했습니다. Writer의 INSERT는 시험 뒤 Primary에서 행 수를 대조했습니다.</li>
@@ -202,7 +223,7 @@
     </table>
   </div>
 
-  <h3>테스트 결과</h3>
+  <h3 id="custom-endpoints-results">테스트 결과</h3>
   <p>기본 동시 부하에서 두 읽기 경로는 각각 지정한 Replica에 도달했고, 쓰기 경로는 Primary에 도달했습니다. 아래 부하 시험은 고정 라우팅을 사용하는 경로의 동작과 포화 지점을 관측했습니다.</p>
   <div class="table" tabindex="0" role="region" aria-labelledby="route-results-caption">
     <table>
@@ -230,14 +251,13 @@
   </div>
   <p>MySQL의 <code>max_connections</code>는 4,000이었습니다. ProxySQL에서 대상 DB의 연결 상한을 늘려도 해당 MySQL 설정은 그대로 적용됩니다. 지연을 해석할 때는 앱 연결 수, DB 연결 수, 성공률과 p95를 함께 봐야 합니다.</p>
 
-  <h3>한계와 후속 검증</h3>
-  <ul>
+  <h3 id="custom-endpoints-limits">한계와 후속 검증</h3>
+  <ul class="reader-limits" aria-labelledby="custom-endpoints-limits">
     <li>고정 라우팅은 Reader 프로세스별 계정으로 검증했습니다. 애플리케이션별 독립 DNS 이름이나 리스너, 서로 다른 앱 VM의 네트워크 격리 및 다른 계정의 경로 접근 차단은 미검증입니다.</li>
     <li>Replica 중단 시 우회, 자동 재매핑, 복제 지연과 쓰기 직후 읽기 일관성은 별도 시험이 필요합니다. 개별 Replica 직접 연결이나 OCI 공유 Read Endpoint와 동일 조건의 성능 비교도 수행하지 않았습니다.</li>
     <li>6,000·9,000세션 결과는 목표에 미달한 실행의 부분 관측값입니다. 9,000세션 시험에서는 DB 연결 제한과 단일 부하 생성 VM의 제약이 함께 나타났습니다. 다음 실험에서는 부하 생성기를 분리하고 연결 개설 속도를 단계별로 조절해 병목을 재확인합니다.</li>
   </ul>
-  <p>앱마다 별도 접속 이름만 필요하다면 OCI Private DNS에서 각 이름을 해당 Replica의 사설 IP에 매핑할 수 있습니다. 여러 DNS 이름을 같은 ProxySQL 주소와 포트로 연결하는 설계에서는 이번 PoC와 같이 앱 계정이 경로를 결정합니다. <a href="https://docs.oracle.com/en-us/iaas/Content/DNS/Tasks/privatedns.htm">OCI Private DNS</a></p>
-  <p><strong>적용 기준.</strong> 목적이 지정 Replica에 바로 연결하는 것이라면 OCI가 제공하는 개별 주소로 구현할 수 있습니다. 앱에는 공통 주소를 제공하고, 대상 Replica를 바꾸거나 연결을 관측하는 운영 지점을 한곳에 두려면 ProxySQL hostgroup을 고려할 수 있습니다. 이 경우에도 DB 연결 상한과 프록시 가용성은 별도로 설계해야 합니다.</p>
+  <p class="endpoint-decision"><strong>운영에 적용할 때.</strong> 지정 Replica에 연결하려면 OCI의 개별 주소로 충분합니다. 앱에 공통 접속 주소를 제공하고 대상 변경과 경로별 관측을 한곳에서 관리하려면 ProxySQL을 고려할 수 있습니다. 두 이름이 같은 ProxySQL 주소와 포트를 가리키는 경우에도 경로는 앱 계정으로 결정됩니다. 이 방식에는 DB 연결 한도와 프록시 가용성 설계가 필요합니다.</p>
   <p class="notes">근거 자료는 2026-10-20 Custom Endpoint PoC 작업 기록과 기본 동시 부하, 3,000·6,000·9,000세션 실행의 집계 및 DB 사후 대조입니다.</p>
 </article>
 
@@ -256,6 +276,7 @@
     </table>
   </div>
 </section>
+  </div>
 </main>
 <footer>ProxySQL 기술 공유</footer>
 </body>
