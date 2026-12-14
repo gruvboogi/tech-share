@@ -17,13 +17,12 @@
 </nav>
 <header>
   <h1>ProxySQL 장애 대응 테스트</h1>
-  <p>HeatWave HA 유지보수 중 Primary가 바뀌면 게임 서버의 DB 연결과 진행 중인 쓰기 요청은 어떻게 될까요? 짧은 통신 공백을 재현해 ProxySQL의 연결 유지와 DB 반영 결과를 살펴봤습니다.</p>
+  <p>게임 서버가 아이템을 지급하는 동안 DB 연결이 끊기면, 플레이어는 지급이 끝났는지 어떻게 알 수 있을까요? 짧은 통신 장애에서 연결, 응답, DB 기록을 각각 확인했습니다.</p>
 </header>
 <main id="reader-content" class="reader-layout" tabindex="-1">
   <aside class="reader-contents" aria-labelledby="reader-contents-title">
     <h2 id="reader-contents-title">이 문서의 목차</h2>
     <ul>
-      <li><a href="#availability">핵심 결과</a></li>
       <li><a href="#background">배경과 용어</a></li>
       <li><a href="#availability-purpose">테스트 목적</a></li>
       <li><a href="#availability-ha-context">HA 유지보수와 게임 요청</a></li>
@@ -35,27 +34,24 @@
   </aside>
   <div class="reader-body">
 <section id="background" aria-labelledby="background-title">
-  <h2 id="background-title">먼저 알아둘 개념</h2>
-  <p>Oracle Cloud Infrastructure(OCI)의 관리형 MySQL을 대상으로 한 실험입니다. 두 시험 모두 전용 부하 생성 프로그램이 앱 역할을 했습니다. 첫 시험은 단일 MySQL에 대한 장애를 재현했고, 두 번째는 Primary와 읽기 복제본을 구성해 트래픽을 보냈습니다.</p>
-  <dl>
-    <dt>ProxySQL</dt><dd>앱 앞에서 MySQL 연결을 받고 뒤쪽 DB로 요청을 전달하는 프록시입니다. 앱에서 프록시까지의 연결과 프록시에서 DB까지의 연결을 따로 관측할 수 있습니다.</dd>
-    <dt>세션과 요청</dt><dd>세션은 열린 DB 연결입니다. 열린 세션 한 개로 여러 SQL 요청을 보낼 수 있고, 요청을 보내지 않는 세션도 연결 수에 포함됩니다. RPS는 초당 요청 수입니다.</dd>
-    <dt>p95</dt><dd>관측한 지연 시간을 작은 값부터 정렬했을 때 약 95%가 그 안에 들어오는 값입니다. 0건의 오류와 큰 p95가 동시에 나타날 수 있습니다.</dd>
+  <h2 id="background-title">게임 서버에서 DB 연결이 끊기면</h2>
+  <p>플레이어가 보상 받기를 누르면 게임 서버가 MySQL에 지급 내역을 기록합니다. 플레이어의 게임 접속과 게임 서버의 DB 연결은 별개라서, 화면이 계속 열려 있어도 지급 요청이 지연되거나 실패할 수 있습니다. 이 시험은 실제 게임 서버 대신 읽기와 쓰기 요청을 보내는 프로그램으로 그 상황을 재현했습니다.</p>
+  <dl class="endpoint-choices">
+    <div><dt>Primary와 보조 노드</dt><dd>Primary는 현재 쓰기를 받는 기본 DB입니다. HeatWave for MySQL의 고가용성(HA) 구성에서는 보조 노드가 그 역할을 넘겨받을 수 있습니다.</dd></div>
+    <div><dt>Frontend와 backend</dt><dd>ProxySQL을 사이에 두면 앱에서 프록시까지의 연결(frontend)과 프록시에서 DB까지의 연결(backend)을 따로 관측할 수 있습니다.</dd></div>
+    <div><dt>트랜잭션과 커밋</dt><dd>트랜잭션은 한꺼번에 처리하는 DB 작업입니다. 커밋은 DB가 작업 결과를 확정하는 단계입니다.</dd></div>
+    <div><dt>시험 지표</dt><dd>RPS는 초당 요청 수입니다. p95는 측정한 요청의 약 95%가 끝나는 데 걸린 시간입니다.</dd></div>
   </dl>
 </section>
 <article id="availability" aria-labelledby="availability-title">
   <h2 id="availability-title">DB 통신이 끊겼을 때 ProxySQL은 무엇을 유지하는가</h2>
-  <dl class="reader-findings" aria-label="장애 대응 핵심 결과">
-    <div><dt>5초 차단 후 유지된 앱 연결</dt><dd><strong>2,000 / 2,000개</strong><span>이 중 20개 세션이 읽기 쿼리를 실행했습니다.</span></dd></div>
-    <div><dt>앱에서 오류를 받은 뒤 DB에 반영된 INSERT</dt><dd><strong>600건</strong><span>별도의 10초 차단 시험에서 응답과 DB 행을 대조했습니다.</span></dd></div>
-  </dl>
 
   <h3 id="availability-purpose">테스트 목적</h3>
   <section aria-labelledby="availability-ha-context">
     <h4 id="availability-ha-context">HA 유지보수와 게임 요청</h4>
     <p>HeatWave for MySQL의 HA 유지보수는 보조 노드를 순차적으로 갱신한 뒤 새 Primary를 승격합니다. 전환 시 기존 Primary의 DB 연결이 종료되고, 새 Primary가 연결을 받기까지 짧은 공백이 생깁니다. DB 엔드포인트 IP는 유지되며, 종료된 DB 연결은 다시 열어야 합니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/maintenance-high-availability-db-system.html">Oracle HA 유지보수</a> · <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/switchover.html">Oracle Primary 전환</a></p>
-    <p>초기 논의에서 제기된 <strong>약 5초의 접속 공백</strong>을 PoC의 시험 조건으로 삼았습니다. Oracle의 HA 유지보수 복구 목표는 수초에서 수분 범위이며, 이번 PoC는 실제 Primary 전환 시간을 측정하지 않았습니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/recovery-time-objective-rto-recovery-point-objective-rpo.html">Oracle 복구 시간·복구 지점 목표</a></p>
-    <p>게임 서버의 접속이 살아 있어도 DB 연결 풀이 종료된 연결을 교체하지 못하거나, 아이템 지급 요청을 재처리할 수 없다면 업무 요청이 누락될 수 있습니다. 커밋은 완료됐지만 응답이 끊긴 요청을 그대로 다시 보내면 중복 지급될 수도 있습니다. Oracle의 HA 유지보수 표에서 DB 데이터의 복구 지점 목표(RPO)는 0입니다. 앱이 접수한 각 게임 요청의 최종 상태는 요청 ID로 별도 확인해야 합니다.</p>
+    <p>짧은 연결 공백을 시험하기 위해 <strong>패킷을 5초간 차단</strong>했습니다. 5초는 이 실험에서 선택한 조건입니다. Oracle 문서는 HA 유지보수의 복구 시간 목표를 수초에서 수분으로 설명합니다. 이 실험에서는 실제 Primary 전환 시간을 측정하지 않았습니다. <a href="https://docs.oracle.com/en-us/iaas/mysql-database/doc/recovery-time-objective-rto-recovery-point-objective-rpo.html">Oracle 복구 시간·복구 지점 목표</a></p>
+    <p>DB 연결 풀은 게임 서버가 여러 요청에 재사용할 DB 연결을 모아둔 곳입니다. 풀이 끊긴 연결을 교체하지 못하거나 앱이 실패한 지급 요청을 다시 처리할 방법이 없으면, 사용자가 요청한 보상이 기록되지 않을 수 있습니다. 반대로 DB는 지급을 확정했는데 앱이 응답을 받지 못했다면, 같은 요청을 다시 보낼 때 중복 지급될 수 있습니다. Oracle의 HA 유지보수 표는 DB에 이미 반영된 데이터의 복구 지점 목표(RPO)를 0으로 제시합니다. 각 게임 요청의 완료 여부는 앱에서 요청 ID로 확인해야 합니다.</p>
   </section>
   <p>ProxySQL은 MySQL 클라이언트와 DB 사이에서 연결을 관리합니다. 앱에서 ProxySQL까지의 <strong>frontend 연결</strong>과 ProxySQL에서 MySQL까지의 <strong>backend 연결</strong>은 별도입니다. 장애 시 ProxySQL이 앱 쪽 연결을 얼마나 유지할 수 있는지, 복원 뒤 새 쿼리가 언제 성공하는지, 그리고 앱 응답과 실제 DB 반영이 일치하는지를 각각 측정했습니다.</p>
   <figure class="flow">
@@ -68,7 +64,7 @@
   <ol>
     <li><strong>정상 기준선.</strong> MySQL 8.4.7 Standalone과 ProxySQL 3.0.11에서 두 경로를 순차 실행했습니다. 경로별 100 RPS(초당 요청 수), 동시성 50, 측정 300초 조건이며 읽기 90%와 짧은 트랜잭션 10%를 섞었습니다.</li>
     <li><strong>5초 차단과 읽기.</strong> ProxySQL 앱 연결 2,000개를 열린 상태로 두고 그중 20개 관측용 세션에서 읽기 쿼리를 실행했습니다. 짧은 접속 공백에 대한 모델로 backend 패킷을 차단하고, 해제 뒤 신규 쿼리와 기존 연결을 확인했습니다.</li>
-    <li><strong>10초 차단과 쓰기.</strong> 대표 실행에서 1,500개 활성 세션과 ProxySQL의 DB 연결 상한 600을 사용했습니다. 각 INSERT에 고유 작업 ID를 붙이고, 클라이언트 응답을 시험 후 DB에 남은 행과 대조했습니다. 애플리케이션의 자동 재접속·재시도 기능이 없는 상황을 보기 위해 장애 시험에서 이 기능을 껐습니다.</li>
+    <li><strong>10초 차단과 쓰기.</strong> 이 문서가 인용하는 쓰기 시험은 활성 세션 1,500개에서 실행했고, ProxySQL이 DB로 열 수 있는 연결을 600개로 제한했습니다. 각 INSERT에 고유 작업 ID를 붙이고, 클라이언트 응답을 시험 후 DB에 남은 행과 대조했습니다. 애플리케이션의 자동 재접속·재시도 기능이 없는 상황을 보기 위해 장애 시험에서 이 기능을 껐습니다.</li>
   </ol>
 
   <h3 id="availability-architecture">테스트 아키텍처 구성</h3>
@@ -104,12 +100,16 @@
       <tbody>
         <tr><th scope="row">정상 기준선</th><td>앱 → MySQL 직접 경로와 앱 → ProxySQL → MySQL 경유 경로를 각각 실행했습니다.</td></tr>
         <tr><th scope="row">5초 차단 · 읽기</th><td>경유 경로에서 ProxySQL과 MySQL 사이의 TCP 패킷을 양방향 차단했습니다. 앱 쪽 연결 2,000개 중 20개가 읽기 요청을 보냈습니다.</td></tr>
-        <tr><th scope="row">10초 차단 · INSERT</th><td>같은 backend 구간을 10초간 차단했습니다. 대표 실행에서 1,500개 세션이 INSERT를 실행했고, 복원 후 응답과 DB에 기록된 행을 작업 ID로 대조했습니다.</td></tr>
+        <tr><th scope="row">10초 차단 · INSERT</th><td>ProxySQL과 DB 사이의 통신을 10초간 차단했습니다. 1,500개 세션이 INSERT를 실행했고, 복원 후 앱 응답과 DB에 기록된 행을 작업 ID로 대조했습니다.</td></tr>
       </tbody>
     </table>
   </div>
 
   <h3 id="availability-results">테스트 결과</h3>
+  <dl class="reader-findings" aria-label="장애 대응 핵심 결과">
+    <div><dt>5초 차단 후 유지된 앱 연결</dt><dd><strong>2,000 / 2,000개</strong><span>이 중 20개 세션이 읽기 쿼리를 실행했습니다.</span></dd></div>
+    <div><dt>앱에서 오류를 받은 뒤 DB에 반영된 INSERT</dt><dd><strong>600건</strong><span>별도의 10초 차단 시험에서 응답과 DB 행을 대조했습니다.</span></dd></div>
+  </dl>
   <div class="table" tabindex="0" role="region" aria-labelledby="available-results-caption">
     <table>
       <caption id="available-results-caption">연결과 쿼리 복구</caption>
@@ -132,7 +132,7 @@
       </tbody>
     </table>
   </div>
-  <p>오류 응답을 받은 600건은 DB에 반영돼 있었습니다. 이런 경우를 <strong>커밋 결과 불확실성</strong>이라고 합니다. 같은 업무를 다시 요청할 수 있다면, 업무 ID로 기존 반영 여부를 조회하거나 중복 반영을 막는 멱등성 설계가 필요합니다. 이 시험에서 관측한 중복 작업 ID 시도는 0건이었습니다.</p>
+  <p>앱은 오류를 받았지만 600건은 DB에 반영됐습니다. 연결이 끊긴 순간 앱이 커밋 성공 여부를 알 수 없는 상태를 <strong>커밋 결과 불확실성</strong>이라고 합니다. 같은 업무를 다시 요청할 수 있다면, 업무 ID로 기존 반영 여부를 조회하거나 중복 반영을 막는 멱등성 설계가 필요합니다. 이 시험에서 관측한 중복 작업 ID 시도는 0건이었습니다.</p>
   <p class="endpoint-decision"><strong>게임 앱 관점에서 확인한 것.</strong> 5초 읽기 시험에서 연결이 유지된 동안에도 차단 중에 완료된 요청은 0건이었습니다. 별도 10초 쓰기 시험의 DB 사후 대조에서는 오류 응답 중 20,189건이 미반영됐고 600건은 반영돼 있었습니다. 연결 복구, 쿼리 응답, 업무 데이터 반영을 따로 확인해야 하는 이유입니다.</p>
 
   <h3 id="availability-limits">한계와 후속 검증</h3>
