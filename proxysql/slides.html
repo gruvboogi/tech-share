@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="OCI MySQL과 ProxySQL 장애 대응 및 Replica 라우팅 시험을 요약한 기술 발표 슬라이드입니다.">
+  <title>ProxySQL 두 사례 | 발표 슬라이드</title>
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="slides.css">
+  <script src="slides.js" defer></script>
+</head>
+<body class="presentation">
+<nav aria-label="발표 자료 탐색">
+  <a href="../">Tech Share</a>
+  <a href="index.html">ProxySQL 기술 문서</a>
+  <a href="#maintenance">장애 대응</a>
+  <a href="#replica-pools">Replica 라우팅</a>
+</nav>
+<main class="deck">
+  <section class="slide slide-cover" id="overview" aria-labelledby="slide-title">
+    <h1 id="slide-title">ProxySQL로 풀어본<br>MySQL 운영 문제 두 가지</h1>
+    <dl class="slide-agenda">
+      <div><dt>DB 장애 대응</dt><dd>게임 보상 지급 중 DB 통신이 끊기면, 연결과 처리 결과를 어떻게 확인할까요?</dd></div>
+      <div><dt>앱별 Replica 라우팅</dt><dd>서비스 조회와 보고서를 서로 다른 읽기 DB로 보낼 수 있을까요?</dd></div>
+    </dl>
+    <p>ProxySQL은 애플리케이션과 MySQL 사이에서 DB 연결을 받고 요청을 전달하는 프록시입니다.</p>
+  </section>
+
+  <section class="slide" id="maintenance" aria-labelledby="maintenance-title">
+    <p class="slide-topic">사례 1 · DB 장애 대응</p>
+    <h2 id="maintenance-title">DB 전환 중 게임 보상은 어떻게 될까?</h2>
+    <div class="slide-body">
+      <ul class="slide-points">
+        <li>HeatWave의 고가용성(HA) 유지보수에서 쓰기를 받는 기본 DB가 바뀌면 기존 DB 연결이 닫힙니다.</li>
+        <li>플레이어의 게임 접속이 살아 있어도, 보상 지급 요청은 처리 결과를 확인하지 못할 수 있습니다.</li>
+      </ul>
+      <p class="slide-takeaway"><strong>시험 방법</strong> 단일 MySQL과 ProxySQL 사이의 통신을 5초 또는 10초 동안 차단했습니다. 실제 HA 전환은 이번 시험의 범위 밖입니다.</p>
+    </div>
+    <a class="slide-source" href="availability.html#availability-ha-context">유지보수 동작과 시험 배경</a>
+  </section>
+
+  <section class="slide" id="recovery" aria-labelledby="recovery-title">
+    <p class="slide-topic">사례 1 · 읽기 연결과 복구</p>
+    <h2 id="recovery-title">5초 차단 동안 앱 연결 2,000개 유지</h2>
+    <div class="slide-split">
+      <figure class="slide-figure">
+        <img src="assets/oci-backend-drop.png" width="1536" height="1024" alt="앱 VM과 프록시 VM 사이의 연결은 유지하고 프록시와 단일 MySQL 사이의 통신을 차단한 시험 구성">
+      </figure>
+      <ul class="slide-points">
+        <li>연결 2,000개 중 20개에서 읽기 쿼리를 보냈습니다.</li>
+        <li>차단 중 완료된 요청은 <strong>0건</strong>이었습니다.</li>
+        <li>통신 복원 후 <strong>3.069초</strong> 안에 20개 연결 모두에서 새 쿼리가 성공했습니다.</li>
+      </ul>
+    </div>
+    <a class="slide-source" href="availability.html#available-results-caption">읽기 시험 결과 표</a>
+  </section>
+
+  <section class="slide" id="commit" aria-labelledby="commit-title">
+    <p class="slide-topic">사례 1 · 쓰기 결과</p>
+    <h2 id="commit-title">오류 응답 뒤에도 DB에 기록된 요청이 있었다</h2>
+    <p>별도의 10초 차단 시험에서 앱이 받은 INSERT 오류 20,789건을 DB 기록과 대조했습니다.</p>
+    <dl class="slide-metrics">
+      <div><dt>오류 응답 후 DB에 반영</dt><dd>600건</dd></div>
+      <div><dt>오류 응답 후 DB에 미반영</dt><dd>20,189건</dd></div>
+    </dl>
+    <p class="slide-takeaway">보상 지급처럼 중복 처리가 문제인 작업은 같은 요청을 다시 보내기 전에 요청 ID로 반영 여부를 확인해야 합니다.</p>
+    <a class="slide-source" href="availability.html#write-results-caption">INSERT 응답과 DB 기록 대조표</a>
+  </section>
+
+  <section class="slide" id="replica-pools" aria-labelledby="replica-pools-title">
+    <p class="slide-topic">사례 2 · 앱별 읽기 경로</p>
+    <h2 id="replica-pools-title">서비스 조회와 보고서의 읽기 DB를 분리</h2>
+    <p>읽기 복제본(Replica)은 기본 DB의 데이터를 복제해 조회를 처리합니다.</p>
+    <dl class="slide-comparison">
+      <div><dt>OCI HeatWave</dt><dd>Replica별 직접 접속 주소와 DB System당 공유 읽기 풀을 제공합니다.</dd></div>
+      <div><dt>Amazon Aurora</dt><dd>Custom Endpoint마다 별도의 DB 인스턴스 그룹을 지정할 수 있습니다.</dd></div>
+      <div><dt>ProxySQL을 추가한 구성</dt><dd>앱별 접속 계정을 서로 다른 hostgroup에 매핑합니다. hostgroup은 연결할 DB의 그룹입니다.</dd></div>
+    </dl>
+    <a class="slide-source" href="custom-endpoints.html#oci-replica-endpoints">세 방식의 상세 비교</a>
+  </section>
+
+  <section class="slide" id="routing-results" aria-labelledby="routing-results-title">
+    <p class="slide-topic">사례 2 · 라우팅과 부하</p>
+    <h2 id="routing-results-title">지정한 DB로 연결됐고, 부하가 늘자 지연이 커졌다</h2>
+    <div class="slide-split">
+      <figure class="slide-figure">
+        <img src="assets/oci-custom-endpoints.png" width="1536" height="1024" alt="ProxySQL 공통 리스너에서 쓰기는 기본 DB, 두 읽기 경로는 각각 별도 Replica로 전달한 시험 구성">
+      </figure>
+      <ul class="slide-points">
+        <li>기본 부하에서 쓰기 1개, 읽기 2개 경로 모두 대상 DB 일치율 <strong>100%</strong>.</li>
+        <li>3,000세션 시험은 경로별 1,000세션을 사용했습니다. 측정 요청은 모두 성공했고, 95% 지점의 지연 시간(p95)은 경로별 <strong>약 10~11초</strong>였습니다.</li>
+        <li>그룹당 Replica 한 대를 검증했습니다. 그룹 내부 분산과 장애 시 우회는 후속 시험입니다.</li>
+      </ul>
+    </div>
+    <a class="slide-source" href="custom-endpoints.html#custom-endpoints-results">라우팅과 부하 결과 표</a>
+  </section>
+
+  <section class="slide" id="takeaways" aria-labelledby="takeaways-title">
+    <h2 id="takeaways-title">운영 전에 확인할 두 가지</h2>
+    <dl class="slide-agenda">
+      <div><dt>복구 후 쓰기가 정확히 한 번 반영되는가?</dt><dd>실제 HA 전환에서 연결 풀의 재연결과 요청 ID별 누락·중복을 확인합니다.</dd></div>
+      <div><dt>앱별 Replica 그룹이 부하와 장애를 감당하는가?</dt><dd>그룹마다 Replica를 두 대 이상 두고 분배율, 지연, 한 대가 중단됐을 때의 경로를 측정합니다.</dd></div>
+    </dl>
+    <a class="slide-source" href="index.html#takeaways">검증 항목과 상세 문서</a>
+  </section>
+</main>
+
+<div class="deck-controls" aria-label="슬라이드 이동" hidden>
+  <button type="button" id="deck-prev" aria-label="이전 슬라이드">이전</button>
+  <span id="deck-position" role="status"></span>
+  <button type="button" id="deck-next" aria-label="다음 슬라이드">다음</button>
+</div>
+</body>
+</html>
