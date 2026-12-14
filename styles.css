@@ -35,6 +35,7 @@ li + li { margin-top: .4rem; }
 .flow ul { margin: .4rem 0; padding-left: 1.2rem; }
 .flow figcaption { margin-top: .45rem; color: var(--muted); }
 .toc { display: flex; flex-wrap: wrap; gap: .45rem 1.6rem; padding-left: 1.2rem; }
+.toc > li { margin-top: 0; }
 .table { overflow-x: auto; border: 1px solid var(--line); border-radius: .45rem; margin-block: 1rem; }
 table { width: 100%; min-width: 30rem; border-collapse: collapse; background: white; font-variant-numeric: tabular-nums; }
 caption { padding: .7rem .85rem; background: var(--soft); text-align: left; font-weight: 750; }
