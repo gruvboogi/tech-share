@@ -11,6 +11,7 @@
   <a href="../">Tech Share</a>
   <a href="index.html">통합 문서</a>
   <a href="availability.html">장애 대응</a>
+  <a href="architecture.html">테스트 아키텍처</a>
   <a href="custom-endpoints.html" aria-current="page">Custom Endpoint</a>
 </nav>
 <header>
@@ -21,6 +22,7 @@
 <ul class="toc" aria-label="이 문서의 목차">
   <li><a href="#background">배경과 용어</a></li>
   <li><a href="#custom-endpoints">목적·과정·결과·한계</a></li>
+  <li><a href="#custom-endpoints-architecture">테스트 아키텍처 구성</a></li>
 </ul>
 <section id="background" aria-labelledby="background-title">
   <h2 id="background-title">먼저 알아둘 개념</h2>
@@ -49,6 +51,26 @@
     <li><strong>기본 동시 부하.</strong> 준비 구간 10초 후 60초 동안 Writer 20 RPS, Reader 1·2 각각 50 RPS로 실행했습니다. Writer의 INSERT는 시험 뒤 Primary에서 행 수를 대조했습니다.</li>
     <li><strong>동시 연결 확대.</strong> 세 경로에 1,000세션씩 연결하는 조건과 Primary에 3,000세션만 연결하는 조건을 실행했습니다. 3,000세션 비교에서는 활성 경로별 목표를 100 RPS로 설정했습니다. 이어 Primary 6,000세션, 세 경로 합계 9,000세션을 시도했습니다. ProxySQL이 받은 클라이언트 연결과 DB 연결을 구분해 기록했습니다.</li>
   </ol>
+
+  <h3 id="custom-endpoints-architecture">테스트 아키텍처 구성</h3>
+  <p>기존 앱 VM과 ProxySQL VM을 재사용했습니다. MySQL 8.4.7 Primary 한 대와 Read Replica 두 대를 사용했습니다. 앱은 하나의 ProxySQL 리스너에 연결하면서 쓰기용 또는 읽기용 계정을 선택했습니다. ProxySQL은 계정의 기본 hostgroup을 통해 지정 DB에 연결했습니다.</p>
+    <figure class="architecture-figure">
+      <a href="assets/oci-custom-endpoints.png">
+        <img src="assets/oci-custom-endpoints.png" width="1536" height="1024" loading="lazy" decoding="async" alt="앱 Compute VM이 ProxySQL의 공통 리스너에 연결합니다. ProxySQL은 쓰기를 MySQL Primary, 읽기 1과 2를 해당 Read Replica에 전달합니다.">
+      </a>
+      <figcaption>Custom Endpoint. 화살표는 앱의 SQL 요청 경로를 나타냅니다. Replica의 데이터 복제 경로는 그림에서 생략했습니다.</figcaption>
+    </figure>
+  <div class="table" tabindex="0" role="region" aria-labelledby="endpoint-topology-caption">
+    <table>
+      <caption id="endpoint-topology-caption">시나리오별 활성 경로</caption>
+      <thead><tr><th scope="col">시나리오</th><th scope="col">사용 경로와 시험 조건</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">라우팅 확인 · 기본 동시 부하</th><td>세 계정이 각각 지정 DB에 연결되는지 확인했습니다. 동시 부하에서는 Primary에 INSERT를, 각 Replica에 SELECT를 보냈습니다.</td></tr>
+        <tr><th scope="row">3,000 · 9,000세션 목표</th><td>한 앱 VM에서 세 경로를 동시에 사용했습니다. 경로별 목표는 각각 1,000세션과 3,000세션이었습니다.</td></tr>
+        <tr><th scope="row">3,000 · 6,000세션 목표</th><td>쓰기 경로의 연결 용량을 따로 보기 위해 Primary만 대상으로 연결을 열었습니다. 3,000세션은 세 경로 동시 부하와 별도 시나리오입니다.</td></tr>
+      </tbody>
+    </table>
+  </div>
 
   <h3>테스트 결과</h3>
   <div class="table" tabindex="0" role="region" aria-labelledby="route-results-caption">

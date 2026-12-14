@@ -11,6 +11,7 @@
   <a href="../">Tech Share</a>
   <a href="index.html">통합 문서</a>
   <a href="availability.html" aria-current="page">장애 대응</a>
+  <a href="architecture.html">테스트 아키텍처</a>
   <a href="custom-endpoints.html">Custom Endpoint</a>
 </nav>
 <header>
@@ -21,6 +22,7 @@
 <ul class="toc" aria-label="이 문서의 목차">
   <li><a href="#background">배경과 용어</a></li>
   <li><a href="#availability">목적·과정·결과·한계</a></li>
+  <li><a href="#availability-architecture">테스트 아키텍처 구성</a></li>
 </ul>
 <section id="background" aria-labelledby="background-title">
   <h2 id="background-title">먼저 알아둘 개념</h2>
@@ -49,6 +51,32 @@
     <li><strong>5초 차단과 읽기.</strong> ProxySQL 앱 연결 2,000개를 열린 상태로 두고 그중 20개 관측용 세션에서 읽기 쿼리를 실행했습니다. 패킷 차단 해제 뒤 신규 쿼리와 기존 연결을 확인했습니다.</li>
     <li><strong>10초 차단과 쓰기.</strong> 대표 실행에서 1,500개 활성 세션과 ProxySQL의 DB 연결 상한 600을 사용했습니다. 각 INSERT에 고유 작업 ID를 붙이고, 클라이언트 응답을 시험 후 DB에 남은 행과 대조했습니다. 장애 시험의 앱 재접속과 요청 재시도는 꺼둔 상태였습니다.</li>
   </ol>
+
+  <h3 id="availability-architecture">테스트 아키텍처 구성</h3>
+  <p>OCI의 가상 네트워크(VCN) 안에 부하 생성용 Compute VM, ProxySQL용 Compute VM, MySQL 8.4.7 Standalone DB System을 배치했습니다. 두 VM과 DB 한 대가 정상 기준선과 장애 주입 시험에 공통으로 쓰였습니다.</p>
+    <figure class="architecture-figure">
+      <a href="assets/oci-baseline.png">
+        <img src="assets/oci-baseline.png" width="1536" height="1024" loading="lazy" decoding="async" alt="OCI VCN 안에서 앱 Compute VM이 단일 MySQL에 직접 연결하는 경로와 ProxySQL VM을 경유하는 경로를 비교합니다.">
+      </a>
+      <figcaption>정상 기준선. 앱 VM이 같은 MySQL Standalone에 직접 연결하거나 ProxySQL VM을 경유합니다. 두 경로는 순차로 시험했습니다.</figcaption>
+    </figure>
+    <figure class="architecture-figure">
+      <a href="assets/oci-backend-drop.png">
+        <img src="assets/oci-backend-drop.png" width="1536" height="1024" loading="lazy" decoding="async" alt="앱 VM에서 ProxySQL VM까지의 frontend와 ProxySQL에서 MySQL까지의 backend 중 backend 패킷을 차단합니다. 읽기 시험은 5초, INSERT 시험은 10초 동안 차단했습니다.">
+      </a>
+      <figcaption>장애 주입. 빨간 점선은 시험 중 차단한 backend 트래픽입니다. 두 시험은 같은 OCI 자원을 사용했고 차단 시간과 워크로드가 달랐습니다.</figcaption>
+    </figure>
+  <div class="table" tabindex="0" role="region" aria-labelledby="availability-topology-caption">
+    <table>
+      <caption id="availability-topology-caption">시나리오별 경로와 변경점</caption>
+      <thead><tr><th scope="col">시나리오</th><th scope="col">사용 경로와 시험 조건</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">정상 기준선</th><td>앱 → MySQL 직접 경로와 앱 → ProxySQL → MySQL 경유 경로를 각각 실행했습니다.</td></tr>
+        <tr><th scope="row">5초 차단 · 읽기</th><td>경유 경로에서 ProxySQL과 MySQL 사이의 TCP 패킷을 양방향 차단했습니다. 앱 쪽 연결 2,000개 중 20개가 읽기 요청을 보냈습니다.</td></tr>
+        <tr><th scope="row">10초 차단 · INSERT</th><td>같은 backend 구간을 10초간 차단했습니다. 대표 실행에서 1,500개 세션이 INSERT를 실행했고, 복원 후 응답과 DB에 기록된 행을 작업 ID로 대조했습니다.</td></tr>
+      </tbody>
+    </table>
+  </div>
 
   <h3>테스트 결과</h3>
   <div class="table" tabindex="0" role="region" aria-labelledby="available-results-caption">
