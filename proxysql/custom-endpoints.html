@@ -60,6 +60,18 @@
       </a>
       <figcaption>Custom Endpoint. 화살표는 앱의 SQL 요청 경로를 나타냅니다. Replica의 데이터 복제 경로는 그림에서 생략했습니다.</figcaption>
     </figure>
+  <div class="table" tabindex="0" role="region" aria-labelledby="endpoint-vm-specs-caption">
+    <table>
+      <caption id="endpoint-vm-specs-caption">테스트 VM 사양 · Custom Endpoint</caption>
+      <thead><tr><th scope="col">VM</th><th scope="col">역할</th><th scope="col">OCI Shape</th><th scope="col">CPU</th><th scope="col">메모리</th><th scope="col">OS</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">App Compute VM</th><td>Writer·Reader 부하 생성</td><td><code>VM.Standard.E4.Flex</code></td><td>1 OCPU (2 vCPU)</td><td>8 GiB</td><td>Ubuntu 22.04</td></tr>
+        <tr><th scope="row">ProxySQL VM</th><td>ProxySQL 3.0.11 실행</td><td><code>VM.Standard.E4.Flex</code></td><td>1 OCPU (2 vCPU)</td><td>8 GiB</td><td>Ubuntu 22.04</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><strong>관리형 DB 사양.</strong> MySQL 8.4.7 Primary와 Read Replica 두 대에는 각각 MySQL.8 Shape를 사용했습니다.</p>
+  <p class="notes">이 Shape는 x86 기반이며 1 OCPU는 2 vCPU에 해당합니다. <a href="https://docs.oracle.com/en-us/iaas/Content/data-science/using/supported-shapes.htm">OCI CPU 단위 안내</a></p>
   <div class="table" tabindex="0" role="region" aria-labelledby="endpoint-topology-caption">
     <table>
       <caption id="endpoint-topology-caption">시나리오별 활성 경로</caption>
