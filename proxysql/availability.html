@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ProxySQL 장애 대응 테스트</title>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+<nav aria-label="문서 탐색">
+  <a href="../">Tech Share</a>
+  <a href="index.html">통합 문서</a>
+  <a href="availability.html" aria-current="page">장애 대응</a>
+  <a href="custom-endpoints.html">Custom Endpoint</a>
+</nav>
+<header>
+  <h1>ProxySQL 장애 대응 테스트</h1>
+  <p>OCI MySQL의 통신을 일시적으로 차단해 연결 유지, 새 쿼리 복구, 쓰기 결과를 측정했습니다.</p>
+</header>
+<main>
+<ul class="toc" aria-label="이 문서의 목차">
+  <li><a href="#background">배경과 용어</a></li>
+  <li><a href="#availability">목적·과정·결과·한계</a></li>
+</ul>
+<section id="background" aria-labelledby="background-title">
+  <h2 id="background-title">먼저 알아둘 개념</h2>
+  <p>Oracle Cloud Infrastructure(OCI)의 관리형 MySQL을 대상으로 한 실험입니다. 두 시험 모두 전용 부하 생성 프로그램이 앱 역할을 했습니다. 첫 시험은 단일 MySQL에 대한 장애를 재현했고, 두 번째는 Primary와 읽기 복제본을 구성해 트래픽을 보냈습니다.</p>
+  <dl>
+    <dt>ProxySQL</dt><dd>앱 앞에서 MySQL 연결을 받고 뒤쪽 DB로 요청을 전달하는 프록시입니다. 앱에서 프록시까지의 연결과 프록시에서 DB까지의 연결을 따로 관측할 수 있습니다.</dd>
+    <dt>세션과 요청</dt><dd>세션은 열린 DB 연결입니다. 열린 세션 한 개로 여러 SQL 요청을 보낼 수 있고, 요청을 보내지 않는 세션도 연결 수에 포함됩니다. RPS는 초당 요청 수입니다.</dd>
+    <dt>p95</dt><dd>관측한 지연 시간을 작은 값부터 정렬했을 때 약 95%가 그 안에 들어오는 값입니다. 0건의 오류와 큰 p95가 동시에 나타날 수 있습니다.</dd>
+  </dl>
+</section>
+<article id="availability" aria-labelledby="availability-title">
+  <h2 id="availability-title">DB 통신이 끊겼을 때 ProxySQL은 무엇을 유지하는가</h2>
+  <div class="callout"><p><strong>결과 요약.</strong> 5초간 DB 통신을 차단했을 때 앱 쪽 연결 2,000개가 모두 유지됐습니다. 별도의 10초 차단 시험에서는 INSERT 오류가 발생했고, 그중 일부는 DB에 반영됐습니다.</p></div>
+
+  <h3>테스트 목적</h3>
+  <p>ProxySQL은 MySQL 클라이언트와 DB 사이에서 연결을 관리합니다. 앱에서 ProxySQL까지의 <strong>frontend 연결</strong>과 ProxySQL에서 MySQL까지의 <strong>backend 연결</strong>은 별도입니다. DB 쪽 통신이 끊겼을 때 앱 연결이 남는지, 쿼리가 언제 다시 성공하는지, 쓰기 결과를 확인할 수 있는지 측정했습니다.</p>
+  <figure class="flow">
+    <p><strong>비교 경로</strong></p>
+    <ul><li>직접 연결 → MySQL Standalone</li><li>테스트 클라이언트 → ProxySQL → MySQL Standalone</li></ul>
+    <figcaption>장애 시험에서는 ProxySQL과 MySQL 사이의 TCP 패킷을 일시적으로 폐기했습니다. 이 방식은 연결이 즉시 거절되는 상황과 달리 상대가 응답하지 않는 상황을 재현합니다.</figcaption>
+  </figure>
+
+  <h3>테스트 과정</h3>
+  <ol>
+    <li><strong>정상 기준선.</strong> MySQL 8.4.7 Standalone과 ProxySQL 3.0.11에서 두 경로를 순차 실행했습니다. 경로별 100 RPS(초당 요청 수), 동시성 50, 측정 300초 조건이며 읽기 90%와 짧은 트랜잭션 10%를 섞었습니다.</li>
+    <li><strong>5초 차단과 읽기.</strong> ProxySQL 앱 연결 2,000개를 열린 상태로 두고 그중 20개 관측용 세션에서 읽기 쿼리를 실행했습니다. 패킷 차단 해제 뒤 신규 쿼리와 기존 연결을 확인했습니다.</li>
+    <li><strong>10초 차단과 쓰기.</strong> 대표 실행에서 1,500개 활성 세션과 ProxySQL의 DB 연결 상한 600을 사용했습니다. 각 INSERT에 고유 작업 ID를 붙이고, 클라이언트 응답을 시험 후 DB에 남은 행과 대조했습니다. 장애 시험의 앱 재접속과 요청 재시도는 꺼둔 상태였습니다.</li>
+  </ol>
+
+  <h3>테스트 결과</h3>
+  <div class="table" tabindex="0" role="region" aria-labelledby="available-results-caption">
+    <table>
+      <caption id="available-results-caption">연결과 쿼리 복구</caption>
+      <thead><tr><th scope="col">조건</th><th scope="col">관측 결과</th><th scope="col">해석</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">정상 상태</th><td>경로별 30,000건, 오류·누락 0건. p95는 직접 2.904ms, 경유 3.686ms.</td><td>순차로 한 번씩 실행한 기준선입니다. 일반적인 프록시 지연으로 해석하려면 반복 비교가 필요합니다.</td></tr>
+        <tr><th scope="row">5초 차단 + 읽기</th><td>연결 2,000/2,000개 유지. 관측 세션 요청 1,100건 중 오류 0건. 차단과 겹친 20건의 최대 지연은 8.053초.</td><td>차단 중 완료된 요청은 0건입니다. 통신 복원 후 3.069초에 20개 관측 세션 모두에서 복원 후 시작한 새 쿼리가 성공했습니다.</td></tr>
+        <tr><th scope="row">10초 차단 + INSERT</th><td>연결 유지 0/1,500개. 24,389건 중 성공 응답 3,600건, 오류 20,789건.</td><td>연결 복구 판정은 실패 또는 미완료였습니다. 쓰기 결과는 별도의 DB 사후 대조에서 확인했습니다.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="table" tabindex="0" role="region" aria-labelledby="write-results-caption">
+    <table>
+      <caption id="write-results-caption">10초 차단 INSERT 시험의 DB 사후 대조</caption>
+      <thead><tr><th scope="col">클라이언트 응답</th><th scope="col">DB 반영</th><th scope="col">DB 미반영</th><th scope="col">합계</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">성공</th><td>3,600</td><td>0</td><td>3,600</td></tr>
+        <tr><th scope="row">오류</th><td>600</td><td>20,189</td><td>20,789</td></tr>
+        <tr><th scope="row">합계</th><td>4,200</td><td>20,189</td><td>24,389</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>오류 응답을 받은 600건은 DB에 반영돼 있었습니다. 이런 경우를 <strong>커밋 결과 불확실성</strong>이라고 합니다. 같은 업무를 다시 요청할 수 있다면, 업무 ID로 기존 반영 여부를 조회하거나 중복 반영을 막는 멱등성 설계가 필요합니다. 이 시험에서 관측한 중복 작업 ID 시도는 0건이었습니다.</p>
+
+  <h3>한계와 후속 검증</h3>
+  <ul>
+    <li>시험 환경은 단일 MySQL DB입니다. 실제 OCI 유지보수, HA Primary 전환 시의 앱 복구, 장애 중 트랜잭션과 prepared statement 동작은 미검증입니다.</li>
+    <li>5초 읽기와 10초 쓰기는 차단 길이, 활성 세션 수, 작업 유형이 다릅니다. 읽기와 쓰기의 차이만 분리해 측정하려면 동일 조건으로 다시 비교해야 합니다.</li>
+    <li>10,000개 연결과 60초 차단은 설계한 시나리오입니다. 운영 설계에 적용하기 전에 실제 앱의 연결 풀과 타임아웃을 사용해서 별도로 시험해야 합니다.</li>
+  </ul>
+  <p class="notes">근거 자료는 2026-09-18 정상 기준선 보고서와 2026-10-19의 2,000개 연결·5초 차단 보고서 및 DB 연결 상한 600의 1,500개 INSERT·10초 차단 보고서와 사후 대조입니다.</p>
+</article>
+
+</main>
+<footer>ProxySQL 기술 공유</footer>
+</body>
+</html>
