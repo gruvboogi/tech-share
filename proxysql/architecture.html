@@ -65,13 +65,13 @@
     <p><a href="availability.html#availability-architecture">장애 대응 테스트의 과정과 결과 보기</a></p>
   </article>
   <article aria-labelledby="custom-endpoints-architecture">
-    <h2 id="custom-endpoints-architecture">사례 2 · Custom Endpoint</h2>
-    <p>기존 앱 VM과 ProxySQL VM을 재사용했습니다. MySQL 8.4.7 Primary 한 대와 Read Replica 두 대를 사용했습니다. 앱은 하나의 ProxySQL 리스너에 연결하면서 쓰기용 또는 읽기용 계정을 선택했습니다. ProxySQL은 계정의 기본 hostgroup을 통해 지정 DB에 연결했습니다.</p>
+    <h2 id="custom-endpoints-architecture">사례 2 · 애플리케이션별 Replica 라우팅</h2>
+    <p>OCI가 제공하는 Replica별 개별 엔드포인트를 각각 ProxySQL hostgroup 20과 21의 backend로 등록했습니다. 두 Reader는 하나의 리스너에 서로 다른 읽기 계정으로 접속했고, 각 계정은 지정 Replica에만 연결됐습니다. Writer는 hostgroup 10으로 Primary에 연결했습니다.</p>
     <figure class="architecture-figure">
       <a href="assets/oci-custom-endpoints.png">
         <img src="assets/oci-custom-endpoints.png" width="1536" height="1024" loading="lazy" decoding="async" alt="앱 Compute VM이 ProxySQL의 공통 리스너에 연결합니다. ProxySQL은 쓰기를 MySQL Primary, 읽기 1과 2를 해당 Read Replica에 전달합니다.">
       </a>
-      <figcaption>Custom Endpoint. 화살표는 앱의 SQL 요청 경로를 나타냅니다. Replica의 데이터 복제 경로는 그림에서 생략했습니다.</figcaption>
+      <figcaption><strong>애플리케이션별 Replica 라우팅.</strong> Read 1과 Read 2는 같은 리스너에서 별도 계정으로 연결하며, 화살표는 각각의 OCI Replica 엔드포인트를 향합니다. <a href="custom-endpoints.html#oci-replica-endpoints">OCI 제공 기능과 비교</a></figcaption>
     </figure>
   <div class="table" tabindex="0" role="region" aria-labelledby="endpoint-vm-specs-caption">
     <table>
